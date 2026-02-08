@@ -1,0 +1,130 @@
+// server/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// CORE MODELS
+// ============================================
+
+model Company {
+  id        String    @id @default(uuid())
+  name      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  
+  // Relations
+  users     User[]
+  projects  Project[]
+  
+  @@map("companies")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  password  String   // bcrypt hashed
+  companyId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdProjects Project[]        @relation("ProjectCreator")
+  taskAssignments TaskAssignment[]
+  activeTimers    ActiveTimer[]
+  
+  @@index([companyId])
+  @@map("users")
+}
+
+model Project {
+  id        String   @id @default(uuid())
+  name      String
+  companyId String
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  creator User    @relation("ProjectCreator", fields: [createdBy], references: [id])
+  tasks   Task[]
+  
+  @@index([companyId])
+  @@map("projects")
+}
+
+// ============================================
+// TASK MANAGEMENT
+// ============================================
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+model Task {
+  id                 String     @id @default(uuid())
+  title              String
+  description        String?    @db.Text
+  status             TaskStatus @default(TODO)
+  projectId          String
+  accumulatedSeconds Int        @default(0) // Total time tracked (persisted)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  
+  // Relations
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignments TaskAssignment[]
+  activeTimers ActiveTimer[]
+  
+  @@index([projectId])
+  @@index([status])
+  @@map("tasks")
+}
+
+model TaskAssignment {
+  id        String   @id @default(uuid())
+  taskId    String
+  userId    String
+  createdAt DateTime @default(now())
+  
+  // Relations
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Prevent duplicate assignments
+  @@unique([taskId, userId])
+  @@index([taskId])
+  @@index([userId])
+  @@map("task_assignments")
+}
+
+// ============================================
+// TIMER SYSTEM (Critical for multi-user tracking)
+// ============================================
+
+model ActiveTimer {
+  id        String   @id @default(uuid())
+  taskId    String
+  userId    String
+  startedAt DateTime @default(now())
+  
+  // Relations
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Prevent same user starting timer twice on same task
+  @@unique([taskId, userId])
+  @@index([taskId])
+  @@index([userId])
+  @@map("active_timers")
+}
